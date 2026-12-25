@@ -80,9 +80,11 @@ export function Layout({ children }) {
             </div>
 
             <div className="space-y-2">
-              <div className="font-semibold text-slate-200 uppercase tracking-wider text-[11px]">Legal</div>
+              <div className="font-semibold text-slate-200 uppercase tracking-wider text-[11px]">More Free Games</div>
               <div className="flex flex-col gap-1.5">
-                <Link to="/privacy" className="hover:text-cyan-300">Privacy Policy</Link>
+                <a href="https://dhan-kuber-rummy-live.vercel.app/games" target="_blank" rel="noopener noreferrer" className="hover:text-cyan-300">Dhan Kuber 9-Game Hub ↗</a>
+                <a href="https://ember-realm.vercel.app/" target="_blank" rel="noopener noreferrer" className="hover:text-cyan-300">Ember Realm (Fantasy RPG) ↗</a>
+                <Link to="/privacy" className="hover:text-cyan-300 pt-1 border-t border-edge/60">Privacy Policy</Link>
                 <Link to="/terms" className="hover:text-cyan-300">Terms of Service</Link>
                 <Link to="/contact" className="hover:text-cyan-300">Contact</Link>
               </div>
