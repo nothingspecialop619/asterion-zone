@@ -107,9 +107,9 @@ function createMatch(heroClass, biome) {
       y,
       r: 17,
       angle: ang + Math.PI,
-      hp: 100,
-      maxHp: 100,
-      shield: isP ? heroClass.shieldStart : 20,
+      hp: isP ? 120 : 100,
+      maxHp: isP ? 120 : 100,
+      shield: isP ? Math.min(100, heroClass.shieldStart + 25) : 15,
       maxShield: 100,
       speedBonus: isP ? heroClass.speedBonus : 0,
       critBonus: isP ? heroClass.critBonus : 0,
@@ -323,6 +323,12 @@ export function PlayPage() {
     const hitHero = (s, victim, dmg, attackerId, showNumber = true) => {
       if (!victim.alive) return;
       let rem = dmg;
+      // Progressive difficulty: bots deal gentle damage early, ramping up in late circle!
+      if (victim.isPlayer && attackerId && attackerId !== 'storm') {
+        const aliveCnt = s.heroes.filter((h) => h.alive).length;
+        const earlyFactor = aliveCnt > 14 ? 0.42 : aliveCnt > 8 ? 0.62 : aliveCnt > 4 ? 0.8 : 1.0;
+        rem = Math.max(3, Math.round(dmg * earlyFactor));
+      }
       let shieldHit = false;
       if (victim.shield > 0) {
         const absorbed = Math.min(victim.shield, rem);
@@ -445,7 +451,9 @@ export function PlayPage() {
         }
       }
 
-      // Tactical AI Bots
+      // Tactical AI Bots (gentle early game, sharper in final circle!)
+      const aliveTotal = s.heroes.filter((x) => x.alive).length;
+      const diffScale = aliveTotal > 14 ? 0.35 : aliveTotal > 8 ? 0.58 : aliveTotal > 4 ? 0.8 : 1.0;
       for (const h of s.heroes) {
         if (!h.alive || h.isPlayer) continue;
         if (h.cooldown > 0) h.cooldown -= dt;
@@ -454,7 +462,7 @@ export function PlayPage() {
         if (h.speedBoost > 0) h.speedBoost -= dt;
         h.aiTimer -= dt;
         if (h.aiTimer <= 0) {
-          h.aiTimer = 0.7 + Math.random() * 1.4;
+          h.aiTimer = 0.8 + Math.random() * 1.4;
           h.aiStrafe = Math.random() < 0.5 ? 1 : -1;
         }
         let nearest = null, nd = Infinity;
@@ -468,20 +476,22 @@ export function PlayPage() {
         if (dz > s.zone.radius - 90) {
           const a = Math.atan2(s.zone.cy - h.y, s.zone.cx - h.x);
           vx = Math.cos(a); vy = Math.sin(a);
-        } else if (nearest && nd < 460) {
+        } else if (nearest && nd < 440) {
           const a = Math.atan2(nearest.y - h.y, nearest.x - h.x);
           h.angle = a;
           const st = a + (Math.PI / 2) * h.aiStrafe;
-          vx = Math.cos(st) * 0.7 + (nd > 220 ? Math.cos(a) * 0.45 : -Math.cos(a) * 0.35);
-          vy = Math.sin(st) * 0.7 + (nd > 220 ? Math.sin(a) * 0.45 : -Math.sin(a) * 0.35);
-          if (h.cooldown <= 0 && Math.random() < 0.48) fire(s, h, a + (Math.random() - 0.5) * 0.16);
+          vx = Math.cos(st) * 0.65 + (nd > 220 ? Math.cos(a) * 0.42 : -Math.cos(a) * 0.35);
+          vy = Math.sin(st) * 0.65 + (nd > 220 ? Math.sin(a) * 0.42 : -Math.sin(a) * 0.35);
+          const fireChance = 0.14 + diffScale * 0.24;
+          const spread = 0.32 - diffScale * 0.16;
+          if (h.cooldown <= 0 && Math.random() < fireChance) fire(s, h, a + (Math.random() - 0.5) * spread);
         } else if (nearest) {
           const a = Math.atan2(nearest.y - h.y, nearest.x - h.x);
-          vx = Math.cos(a) * 0.75; vy = Math.sin(a) * 0.75;
+          vx = Math.cos(a) * 0.68; vy = Math.sin(a) * 0.68;
           h.angle = a;
         }
         const mg = Math.hypot(vx, vy) || 1;
-        const spd = 158 * dt;
+        const spd = (108 + diffScale * 48) * dt;
         const nx = Math.max(34, Math.min(WORLD - 34, h.x + (vx / mg) * spd));
         const ny = Math.max(34, Math.min(WORLD - 34, h.y + (vy / mg) * spd));
         if (!hitsWall(nx, h.y, h.r, s.walls)) h.x = nx;
@@ -492,7 +502,9 @@ export function PlayPage() {
       for (const h of s.heroes) {
         if (!h.alive) continue;
         if (Math.hypot(h.x - s.zone.cx, h.y - s.zone.cy) > s.zone.radius) {
-          hitHero(s, h, 9 * dt, 'storm', false);
+          hitHero(s, h, (3.5 + diffScale * 5.5) * dt, 'storm', false);
+        } else if (h.isPlayer && h.shield < h.maxShield && s.time > 2) {
+          h.shield = Math.min(h.maxShield, h.shield + 2.2 * dt);
         }
         for (const lt of s.loot) {
           if (lt.taken) continue;
