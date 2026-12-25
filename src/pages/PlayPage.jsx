@@ -114,6 +114,7 @@ function createMatch(heroClass, biome) {
       speedBonus: isP ? heroClass.speedBonus : 0,
       critBonus: isP ? heroClass.critBonus : 0,
       speedBoost: 0,
+      ultCd: 0,
       weapon: 'sidearm',
       cooldown: 0,
       recoil: 0,
@@ -171,7 +172,7 @@ export function PlayPage() {
   const [soundOn, setSoundOn] = useState(true);
   const [isFs, setIsFs] = useState(false);
   const [phase, setPhase] = useState('setup'); // 'setup' | 'playing' | 'over'
-  const [hud, setHud] = useState({ hp: 100, shield: 60, alive: TOTAL_HEROES, kills: 0, weapon: WEAPONS.sidearm, zoneR: 1320, feed: [], notice: '' });
+  const [hud, setHud] = useState({ hp: 100, shield: 60, alive: TOTAL_HEROES, kills: 0, weapon: WEAPONS.sidearm, zoneR: 1320, feed: [], notice: '', ultCd: 0 });
   const [summary, setSummary] = useState(null);
 
   const canvasRef = useRef(null);
@@ -233,10 +234,31 @@ export function PlayPage() {
     setPhase('over');
   }, []);
 
+  const triggerUlt = useCallback(() => {
+    const s = stateRef.current;
+    if (!s.running) return;
+    const pl = s.heroes[0];
+    if (!pl.alive || (pl.ultCd || 0) > 0) return;
+    pl.ultCd = 14;
+    pl.shield = Math.min(100, pl.shield + 45);
+    pl.hp = Math.min(100, pl.hp + 25);
+    pl.speedBoost = 4.5;
+    s.shake = 10;
+    s.floaters.push({ x: pl.x, y: pl.y - 34, vy: -45, text: 'APEX SURGE!', color: '#FDE047', life: 0.95 });
+    s.killFeed.unshift('⚡ You activated APEX SURGE (+HP/+Shield/+Speed)!');
+    s.killFeed = s.killFeed.slice(0, 4);
+    for (let i = 0; i < 16; i++) {
+      const a = (Math.PI * 2 * i) / 16;
+      s.particles.push({ x: pl.x, y: pl.y, vx: Math.cos(a) * 210, vy: Math.sin(a) * 210, life: 0.45, maxLife: 0.45, color: '#38BDF8', r: 4 });
+    }
+    playSfx('loot', soundRef.current);
+  }, []);
+
   useEffect(() => {
     const kd = (e) => {
       keysRef.current[e.code] = true;
       if (e.code === 'KeyF') toggleFs();
+      if (e.code === 'KeyE' || e.code === 'KeyH') triggerUlt();
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && phase === 'playing') {
         e.preventDefault();
       }
@@ -245,7 +267,7 @@ export function PlayPage() {
     window.addEventListener('keydown', kd, { passive: false });
     window.addEventListener('keyup', ku);
     return () => { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
-  }, [phase, toggleFs]);
+  }, [phase, toggleFs, triggerUlt]);
 
   // 60fps Engine
   useEffect(() => {
@@ -329,6 +351,8 @@ export function PlayPage() {
           if (killer.isPlayer) {
             s.shake = 9;
             playSfx('ko', soundRef.current);
+            const streakTxt = killer.kills >= 5 ? 'GODLIKE!' : killer.kills >= 3 ? 'RAMPAGE!' : killer.kills === 2 ? 'DOUBLE KO!' : 'ELIMINATED!';
+            s.floaters.push({ x: victim.x, y: victim.y - 36, vy: -52, text: streakTxt, color: '#FDE047', life: 0.95 });
           }
         }
         s.killFeed.unshift(killer ? `${killer.name} eliminated ${victim.name}` : `${victim.name} lost to the Storm`);
@@ -396,6 +420,7 @@ export function PlayPage() {
           if (!hitsWall(player.x, ny, player.r, s.walls)) player.y = ny;
         }
         if (player.speedBoost > 0) player.speedBoost -= dt;
+        if (player.ultCd > 0) player.ultCd = Math.max(0, player.ultCd - dt);
         if (player.recoil > 0) player.recoil = Math.max(0, player.recoil - dt * 28);
         if (player.muzzle > 0) player.muzzle = Math.max(0, player.muzzle - dt);
         if (player.cooldown > 0) player.cooldown -= dt;
@@ -521,6 +546,7 @@ export function PlayPage() {
           weapon: WEAPONS[player.weapon] || WEAPONS.sidearm,
           zoneR: Math.round(s.zone.radius),
           feed: [...s.killFeed],
+          ultCd: Math.ceil(player.ultCd || 0),
         });
       }
     };
@@ -918,9 +944,29 @@ export function PlayPage() {
           )}
         </div>
 
-        {/* Side Tactical Info Rail (outside canvas!) */}
+          {/* Side Tactical Info Rail (outside canvas!) */}
         <aside className="rounded-2xl border border-edge bg-slatecard/90 p-3 lg:w-52 shrink-0 flex flex-col justify-between gap-3">
           <div className="space-y-3">
+            <button
+              type="button"
+              onClick={triggerUlt}
+              disabled={phase !== 'playing' || (hud.ultCd || 0) > 0}
+              className={`w-full rounded-xl border px-3 py-2.5 text-left transition ${
+                phase === 'playing' && (hud.ultCd || 0) <= 0
+                  ? 'border-amber-400 bg-amber-500/20 text-white shadow-lg animate-pulse'
+                  : 'border-edge bg-void text-slate-400'
+              }`}
+            >
+              <div className="flex items-center justify-between text-[10px] font-bold">
+                <span className="font-mono text-amber-300">[E / H]</span>
+                <Zap className="w-3.5 h-3.5 text-amber-300" />
+              </div>
+              <div className="text-xs font-bold mt-0.5">
+                {(hud.ultCd || 0) <= 0 ? 'APEX SURGE' : `CD ${hud.ultCd}s`}
+              </div>
+              <div className="text-[9px] text-slate-300">+HP • +Shield • +Speed</div>
+            </button>
+
             <div className="rounded-xl bg-void border border-edge p-3 space-y-1">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Weapon &amp; Storm</div>
               <div className="flex items-center gap-2 text-xs font-bold text-white">
@@ -946,6 +992,7 @@ export function PlayPage() {
             <div className="font-bold uppercase tracking-widest text-slate-300">Controls</div>
             <div><strong className="text-white">← ↑ → ↓</strong> Move</div>
             <div><strong className="text-white">WASD / Click</strong> Fire</div>
+            <div><strong className="text-white">E / H</strong> Apex Surge</div>
             <div><strong className="text-white">F</strong> Fullscreen</div>
           </div>
         </aside>
