@@ -756,7 +756,7 @@ export function PlayPage() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-3 sm:px-4 py-4 space-y-4">
+    <div className="mx-auto max-w-5xl px-3 sm:px-4 py-3 space-y-3">
       {/* HUD Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-edge bg-slatecard/90 px-4 py-2.5">
         <div className="flex items-center gap-3">
