@@ -188,23 +188,51 @@ export function PlayPage() {
   const activeClass = HERO_CLASSES.find((c) => c.id === classId) || HERO_CLASSES[0];
 
   const enterFs = useCallback(() => {
+    setIsFs(true);
     try {
       const el = shellRef.current;
-      if (el && !document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+      if (el && !document.fullscreenElement && el.requestFullscreen) {
+        el.requestFullscreen().catch(() => {});
+      }
     } catch {}
   }, []);
 
   const toggleFs = useCallback(() => {
-    try {
-      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      else enterFs();
-    } catch {}
-  }, [enterFs]);
+    setIsFs((prev) => {
+      const next = !prev;
+      try {
+        if (next && shellRef.current && !document.fullscreenElement && shellRef.current.requestFullscreen) {
+          shellRef.current.requestFullscreen().catch(() => {});
+        } else if (!next && document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+      } catch {}
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
-    const fn = () => setIsFs(Boolean(document.fullscreenElement));
+    document.body.style.overflow = isFs ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [isFs]);
+
+  useEffect(() => {
+    const fn = () => {
+      if (!document.fullscreenElement) {
+        // Keep CSS theater fullscreen if user hasn't explicitly exited via Escape/F/button
+      } else {
+        setIsFs(true);
+      }
+    };
+    const onEsc = (e) => {
+      if (e.code === 'Escape') setIsFs(false);
+    };
     document.addEventListener('fullscreenchange', fn);
-    return () => document.removeEventListener('fullscreenchange', fn);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('fullscreenchange', fn);
+      window.removeEventListener('keydown', onEsc);
+    };
   }, []);
 
   useEffect(() => {
