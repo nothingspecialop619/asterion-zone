@@ -13,6 +13,8 @@ import {
   Zap,
   Sparkles,
   ArrowLeft,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { BIOMES, WEAPONS, HERO_CLASSES, getRankInfo } from '../lib/gameData';
 import { playSfx } from '../lib/sound';
@@ -167,11 +169,13 @@ export function PlayPage() {
   const [biomeId, setBiomeId] = useState(initialBiome);
   const [classId, setClassId] = useState(HERO_CLASSES[0].id);
   const [soundOn, setSoundOn] = useState(true);
+  const [isFs, setIsFs] = useState(false);
   const [phase, setPhase] = useState('setup'); // 'setup' | 'playing' | 'over'
   const [hud, setHud] = useState({ hp: 100, shield: 60, alive: TOTAL_HEROES, kills: 0, weapon: WEAPONS.sidearm, zoneR: 1320, feed: [], notice: '' });
   const [summary, setSummary] = useState(null);
 
   const canvasRef = useRef(null);
+  const shellRef = useRef(null);
   const keysRef = useRef({});
   const stateRef = useRef(createMatch(HERO_CLASSES[0], BIOMES[0]));
   const soundRef = useRef(true);
@@ -182,6 +186,26 @@ export function PlayPage() {
   const activeBiome = BIOMES.find((b) => b.id === biomeId) || BIOMES[0];
   const activeClass = HERO_CLASSES.find((c) => c.id === classId) || HERO_CLASSES[0];
 
+  const enterFs = useCallback(() => {
+    try {
+      const el = shellRef.current;
+      if (el && !document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    } catch {}
+  }, []);
+
+  const toggleFs = useCallback(() => {
+    try {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else enterFs();
+    } catch {}
+  }, [enterFs]);
+
+  useEffect(() => {
+    const fn = () => setIsFs(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', fn);
+    return () => document.removeEventListener('fullscreenchange', fn);
+  }, []);
+
   useEffect(() => {
     if (phase === 'setup') {
       stateRef.current = createMatch(activeClass, activeBiome);
@@ -189,13 +213,14 @@ export function PlayPage() {
   }, [activeBiome, activeClass, phase]);
 
   const startGame = useCallback(() => {
+    enterFs();
     const m = createMatch(activeClass, activeBiome);
     m.running = true;
     stateRef.current = m;
     setSummary(null);
     setPhase('playing');
     playSfx('loot', soundRef.current);
-  }, [activeClass, activeBiome]);
+  }, [activeClass, activeBiome, enterFs]);
 
   const endGame = useCallback((won, rank, kills) => {
     const s = stateRef.current;
@@ -211,6 +236,7 @@ export function PlayPage() {
   useEffect(() => {
     const kd = (e) => {
       keysRef.current[e.code] = true;
+      if (e.code === 'KeyF') toggleFs();
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && phase === 'playing') {
         e.preventDefault();
       }
@@ -219,7 +245,7 @@ export function PlayPage() {
     window.addEventListener('keydown', kd, { passive: false });
     window.addEventListener('keyup', ku);
     return () => { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
-  }, [phase]);
+  }, [phase, toggleFs]);
 
   // 60fps Engine
   useEffect(() => {
@@ -357,10 +383,10 @@ export function PlayPage() {
         let mx = s.touchMove.dx;
         let my = s.touchMove.dy;
         const k = keysRef.current;
-        if (k.KeyW || k.ArrowUp) my -= 1;
-        if (k.KeyS || k.ArrowDown) my += 1;
-        if (k.KeyA || k.ArrowLeft) mx -= 1;
-        if (k.KeyD || k.ArrowRight) mx += 1;
+        if (k.ArrowUp) my -= 1;
+        if (k.ArrowDown) my += 1;
+        if (k.ArrowLeft) mx -= 1;
+        if (k.ArrowRight) mx += 1;
         const mag = Math.hypot(mx, my);
         if (mag > 0) {
           const spd = (245 + player.speedBonus + (player.speedBoost > 0 ? 75 : 0)) * dt;
@@ -389,7 +415,7 @@ export function PlayPage() {
           player.angle = Math.atan2(camY + s.pointer.y - player.y, camX + s.pointer.x - player.x);
         }
 
-        if ((s.pointer.down || s.touchFire || k.Space) && player.cooldown <= 0) {
+        if ((s.pointer.down || s.touchFire || k.Space || k.KeyW || k.KeyA || k.KeyS || k.KeyD) && player.cooldown <= 0) {
           fire(s, player, player.angle);
         }
       }
@@ -756,16 +782,23 @@ export function PlayPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-3 sm:px-4 py-3 space-y-3">
+    <div
+      ref={shellRef}
+      className={
+        isFs
+          ? 'fixed inset-0 z-50 bg-void flex flex-col p-2 sm:p-3 gap-2 overflow-hidden'
+          : 'mx-auto max-w-[1360px] px-3 sm:px-4 py-3 space-y-3'
+      }
+    >
       {/* HUD Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-edge bg-slatecard/90 px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-edge bg-slatecard/90 px-4 py-2 shrink-0">
         <div className="flex items-center gap-3">
           <Link to="/" className="rounded-lg border border-edge bg-void p-1.5 text-cyan-300 hover:border-cyanfx">
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <div>
             <div className="az-title text-sm font-bold az-gradient-text">{activeBiome.name}</div>
-            <div className="text-[10px] text-slate-400">WASD Move • Mouse Aim • Click/Space Fire • Watch for Airdrops!</div>
+            <div className="text-[10px] text-slate-400">Arrows Move • Mouse Aim • WASD/Click Fire • F Fullscreen</div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
@@ -781,125 +814,146 @@ export function PlayPage() {
           <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/35 bg-amber-950/50 px-2.5 py-1 text-amber-200">
             <Crosshair className="w-3.5 h-3.5" /> {hud.kills} KO
           </span>
+          <button type="button" onClick={toggleFs} className="rounded-lg border border-edge bg-void p-1.5 text-cyan-200" aria-label="Fullscreen">
+            {isFs ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
           <button type="button" onClick={() => setSoundOn((v) => !v)} className="rounded-lg border border-edge bg-void p-1.5 text-cyan-200">
             {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-slate-500" />}
           </button>
         </div>
       </div>
 
-      {/* Arena Canvas */}
-      <div className="relative rounded-3xl border-2 border-cyanfx/45 overflow-hidden shadow-cyan bg-void select-none">
-        <canvas
-          ref={canvasRef}
-          width={VIEW_W}
-          height={VIEW_H}
-          onMouseMove={onMove}
-          onMouseDown={() => (stateRef.current.pointer.down = true)}
-          onMouseUp={() => (stateRef.current.pointer.down = false)}
-          onMouseLeave={() => (stateRef.current.pointer.down = false)}
-          className="w-full h-auto block cursor-crosshair"
-        />
+      {/* Arena + Side Tactical Panel */}
+      <div className={isFs ? 'flex-1 min-h-0 flex flex-col lg:flex-row gap-2' : 'flex flex-col lg:flex-row gap-3 items-stretch'}>
+        {/* Arena Canvas */}
+        <div className={`relative rounded-2xl border-2 border-cyanfx/45 overflow-hidden shadow-cyan bg-void select-none flex-1 min-w-0 flex items-center justify-center ${isFs ? 'min-h-0' : ''}`}>
+          <canvas
+            ref={canvasRef}
+            width={VIEW_W}
+            height={VIEW_H}
+            onMouseMove={onMove}
+            onMouseDown={() => (stateRef.current.pointer.down = true)}
+            onMouseUp={() => (stateRef.current.pointer.down = false)}
+            onMouseLeave={() => (stateRef.current.pointer.down = false)}
+            className={isFs ? 'max-w-full max-h-full w-auto h-auto object-contain block cursor-crosshair' : 'w-full h-auto block cursor-crosshair'}
+          />
 
-        {phase === 'playing' && (
-          <>
-            <div className="pointer-events-none absolute top-3 left-3 space-y-1">
-              {hud.feed.map((msg, i) => (
-                <div key={i} className="rounded-lg bg-void/80 border border-cyanfx/30 px-2.5 py-1 text-[10px] font-semibold text-cyan-100">
-                  {msg}
+          {/* PRE-DROP SETUP OVERLAY */}
+          {phase === 'setup' && (
+            <div className="absolute inset-0 bg-void/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="az-card max-w-2xl w-full p-6 space-y-5 border-cyanfx/45 text-center">
+                <div className="space-y-1">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.22em] text-cyan-300">Fullscreen 20-Hero Tactical Arena</span>
+                  <h1 className="az-title text-2xl sm:text-4xl font-extrabold az-gradient-text">Prepare to Drop</h1>
                 </div>
-              ))}
-            </div>
-            <div className="pointer-events-none absolute bottom-3 left-3 rounded-xl bg-void/85 border border-edge px-3 py-1.5 text-[11px] font-bold flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full" style={{ background: hud.weapon.color }} />
-              <span className="text-white">{hud.weapon.name}</span>
-              <span className="text-slate-400">• Zone {hud.zoneR}m</span>
-            </div>
-          </>
-        )}
 
-        {/* PRE-DROP SETUP OVERLAY */}
-        {phase === 'setup' && (
-          <div className="absolute inset-0 bg-void/75 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="az-card max-w-2xl w-full p-6 space-y-5 border-cyanfx/45 text-center">
+                <div className="space-y-2 text-left">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Select Biome</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {BIOMES.map((b) => (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => setBiomeId(b.id)}
+                        className={`rounded-xl border p-2.5 text-xs font-bold transition ${
+                          biomeId === b.id ? 'border-cyanfx bg-cyanfx/15 text-white' : 'border-edge bg-void/80 text-slate-400'
+                        }`}
+                      >
+                        {b.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2 text-left">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Select Class</div>
+                  <div className="grid sm:grid-cols-3 gap-2">
+                    {HERO_CLASSES.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setClassId(c.id)}
+                        className={`rounded-xl border p-2.5 text-left transition ${
+                          classId === c.id ? 'border-amber-400 bg-amber-500/15' : 'border-edge bg-void/80'
+                        }`}
+                      >
+                        <div className="text-xs font-bold text-white">{c.name}</div>
+                        <div className="text-[10px]" style={{ color: c.color }}>{c.perk}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <button type="button" onClick={startGame} className="az-btn-primary px-10 py-3.5 text-base">
+                  <Play className="w-5 h-5 fill-current" /> Play Fullscreen ({activeBiome.name})
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* RESULT OVERLAY */}
+          {phase === 'over' && summary && (
+            <div className="absolute inset-0 bg-void/80 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="az-card max-w-md w-full p-6 text-center space-y-4 border-cyanfx/45">
+                <Trophy className={`w-12 h-12 mx-auto ${summary.won ? 'text-amber-400' : 'text-slate-400'}`} />
+                <div>
+                  <h2 className="az-title text-2xl font-extrabold az-gradient-text">
+                    {summary.won ? 'APEX VICTORY #1' : `Finished #${summary.rank} / 20`}
+                  </h2>
+                  <p className="text-xs text-slate-300 mt-1">{summary.kills} Eliminations • Rank: <strong style={{ color: summary.rankInfo.current.color }}>{summary.rankInfo.current.name}</strong></p>
+                </div>
+                <div className="inline-flex items-center gap-2 rounded-full border border-cyanfx/40 bg-cyanfx/10 px-4 py-1 text-xs font-bold text-cyan-200">
+                  <Sparkles className="w-3.5 h-3.5" /> +{summary.xpGain} Career XP
+                </div>
+                <div className="flex justify-center gap-3 pt-1">
+                  <button type="button" onClick={startGame} className="az-btn-primary px-7 py-2.5 text-sm">
+                    <RotateCcw className="w-4 h-4" /> Drop Again
+                  </button>
+                  <button type="button" onClick={() => setPhase('setup')} className="az-btn-ghost px-4 py-2.5 text-sm">
+                    Loadout
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Side Tactical Info Rail (outside canvas!) */}
+        <aside className="rounded-2xl border border-edge bg-slatecard/90 p-3 lg:w-52 shrink-0 flex flex-col justify-between gap-3">
+          <div className="space-y-3">
+            <div className="rounded-xl bg-void border border-edge p-3 space-y-1">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Weapon &amp; Storm</div>
+              <div className="flex items-center gap-2 text-xs font-bold text-white">
+                <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: hud.weapon.color }} />
+                <span>{hud.weapon.name}</span>
+              </div>
+              <div className="text-[11px] text-cyan-300">Safe Zone: {hud.zoneR}m</div>
+            </div>
+
+            {phase === 'playing' && hud.feed.length > 0 && (
               <div className="space-y-1">
-                <span className="text-[11px] font-bold uppercase tracking-[0.22em] text-cyan-300">20-Hero Tactical Arena</span>
-                <h1 className="az-title text-2xl sm:text-4xl font-extrabold az-gradient-text">Prepare to Drop</h1>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">Battle Feed</div>
+                {hud.feed.map((msg, i) => (
+                  <div key={i} className="rounded-lg bg-void/90 border border-cyanfx/25 px-2.5 py-1 text-[10px] font-semibold text-cyan-100">
+                    {msg}
+                  </div>
+                ))}
               </div>
-
-              <div className="space-y-2 text-left">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Select Biome</div>
-                <div className="grid grid-cols-3 gap-2">
-                  {BIOMES.map((b) => (
-                    <button
-                      key={b.id}
-                      type="button"
-                      onClick={() => setBiomeId(b.id)}
-                      className={`rounded-xl border p-2.5 text-xs font-bold transition ${
-                        biomeId === b.id ? 'border-cyanfx bg-cyanfx/15 text-white' : 'border-edge bg-void/80 text-slate-400'
-                      }`}
-                    >
-                      {b.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-2 text-left">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Select Class</div>
-                <div className="grid sm:grid-cols-3 gap-2">
-                  {HERO_CLASSES.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setClassId(c.id)}
-                      className={`rounded-xl border p-2.5 text-left transition ${
-                        classId === c.id ? 'border-amber-400 bg-amber-500/15' : 'border-edge bg-void/80'
-                      }`}
-                    >
-                      <div className="text-xs font-bold text-white">{c.name}</div>
-                      <div className="text-[10px]" style={{ color: c.color }}>{c.perk}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <button type="button" onClick={startGame} className="az-btn-primary px-10 py-3.5 text-base">
-                <Play className="w-5 h-5 fill-current" /> Drop Into {activeBiome.name}
-              </button>
-            </div>
+            )}
           </div>
-        )}
 
-        {/* RESULT OVERLAY */}
-        {phase === 'over' && summary && (
-          <div className="absolute inset-0 bg-void/82 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="az-card max-w-md w-full p-6 text-center space-y-4 border-cyanfx/45">
-              <Trophy className={`w-12 h-12 mx-auto ${summary.won ? 'text-amber-400' : 'text-slate-400'}`} />
-              <div>
-                <h2 className="az-title text-2xl font-extrabold az-gradient-text">
-                  {summary.won ? 'APEX VICTORY #1' : `Finished #${summary.rank} / 20`}
-                </h2>
-                <p className="text-xs text-slate-300 mt-1">{summary.kills} Eliminations • Rank: <strong style={{ color: summary.rankInfo.current.color }}>{summary.rankInfo.current.name}</strong></p>
-              </div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-cyanfx/40 bg-cyanfx/10 px-4 py-1 text-xs font-bold text-cyan-200">
-                <Sparkles className="w-3.5 h-3.5" /> +{summary.xpGain} Career XP
-              </div>
-              <div className="flex justify-center gap-3 pt-1">
-                <button type="button" onClick={startGame} className="az-btn-primary px-7 py-2.5 text-sm">
-                  <RotateCcw className="w-4 h-4" /> Drop Again
-                </button>
-                <button type="button" onClick={() => setPhase('setup')} className="az-btn-ghost px-4 py-2.5 text-sm">
-                  Loadout
-                </button>
-              </div>
-            </div>
+          <div className="hidden lg:block border-t border-edge/70 pt-2.5 space-y-1 text-[10px] text-slate-400">
+            <div className="font-bold uppercase tracking-widest text-slate-300">Controls</div>
+            <div><strong className="text-white">← ↑ → ↓</strong> Move</div>
+            <div><strong className="text-white">WASD / Click</strong> Fire</div>
+            <div><strong className="text-white">F</strong> Fullscreen</div>
           </div>
-        )}
+        </aside>
       </div>
 
       {/* Mobile Touch Controls */}
       {phase === 'playing' && (
-        <div className="flex sm:hidden items-center justify-between px-4 py-2">
+        <div className="flex sm:hidden items-center justify-between px-4 py-2 shrink-0">
           <div className="grid grid-cols-3 gap-1.5 w-32">
             <div />
             <button type="button" onTouchStart={() => (stateRef.current.touchMove.dy = -1)} onTouchEnd={() => (stateRef.current.touchMove.dy = 0)} className="h-10 rounded-lg bg-slatecard border border-edge text-cyan-300">▲</button>
@@ -922,7 +976,7 @@ export function PlayPage() {
         </div>
       )}
 
-      <AdSlot label="Post-Match Sponsor Banner" />
+      {!isFs && <AdSlot label="Post-Match Sponsor Banner" />}
     </div>
   );
 }
