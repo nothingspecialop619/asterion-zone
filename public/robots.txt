@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://asterion-zone.vercel.app/sitemap.xml

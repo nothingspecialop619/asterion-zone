@@ -1,0 +1,9 @@
+{
+  "name": "Asterion Zone — 2D Tactical Battle Royale",
+  "short_name": "Asterion Zone",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070B12",
+  "theme_color": "#22D3EE",
+  "icons": [{ "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
